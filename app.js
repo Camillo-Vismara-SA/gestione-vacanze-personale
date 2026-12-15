@@ -130,10 +130,87 @@ function departmentOptionsHTML(selected) {
 
 function profileById(id) { return state.profiles.find((p) => p.id === id) || null; }
 function typeById(id) { return state.absenceTypes.find((t) => t.id === id) || null; }
-function holidaySet() { return new Set(state.holidays.map((h) => h.holiday_date)); }
-function holidayName(iso) {
-  const h = state.holidays.find((x) => x.holiday_date === iso);
+/* Festivi ufficiali del Canton Ticino: calcolati automaticamente per
+   qualsiasi anno (date fisse + date mobili da Pasqua con computus
+   gregoriano) e uniti ai festivi personalizzati salvati nel database.
+   Il Venerdì Santo NON è festivo ufficiale in Ticino, quindi non è incluso. */
+const ticinoHolidayCache = new Map();
+
+function easterSunday(year) {
+  // Computus gregoriano (algoritmo anonimo / di Meeus-Jones-Butcher).
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31); // 3 = marzo, 4 = aprile
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month - 1, day);
+}
+
+function ticinoHolidays(year) {
+  if (ticinoHolidayCache.has(year)) return ticinoHolidayCache.get(year);
+  const easter = easterSunday(year);
+  const offset = (days) => {
+    const d = new Date(easter);
+    d.setDate(d.getDate() + days);
+    return toISODate(d);
+  };
+  const fixed = (month, day) => toISODate(new Date(year, month - 1, day));
+  const list = [
+    { holiday_date: fixed(1, 1), name: "Capodanno" },
+    { holiday_date: fixed(1, 6), name: "Epifania" },
+    { holiday_date: fixed(3, 19), name: "San Giuseppe" },
+    { holiday_date: offset(1), name: "Lunedì di Pasqua" },
+    { holiday_date: fixed(5, 1), name: "Festa del lavoro" },
+    { holiday_date: offset(39), name: "Ascensione" },
+    { holiday_date: offset(50), name: "Lunedì di Pentecoste" },
+    { holiday_date: offset(60), name: "Corpus Domini" },
+    { holiday_date: fixed(6, 29), name: "San Pietro e Paolo" },
+    { holiday_date: fixed(8, 1), name: "Festa Nazionale Svizzera" },
+    { holiday_date: fixed(8, 15), name: "Assunzione" },
+    { holiday_date: fixed(11, 1), name: "Ognissanti" },
+    { holiday_date: fixed(12, 8), name: "Immacolata" },
+    { holiday_date: fixed(12, 25), name: "Natale" },
+    { holiday_date: fixed(12, 26), name: "Santo Stefano" },
+  ].sort((x, y) => x.holiday_date.localeCompare(y.holiday_date));
+  ticinoHolidayCache.set(year, list);
+  return list;
+}
+
+function ticinoHolidayName(iso) {
+  const year = Number(String(iso).slice(0, 4));
+  const h = ticinoHolidays(year).find((x) => x.holiday_date === iso);
   return h ? h.name : "";
+}
+
+// Tutti i festivi di un anno: ticinesi automatici + personalizzati (DB),
+// senza duplicati se una data personalizzata coincide con una ticinese.
+function holidaySet(year = new Date().getFullYear()) {
+  const set = new Set(ticinoHolidays(year).map((h) => h.holiday_date));
+  for (const h of state.holidays) set.add(h.holiday_date);
+  return set;
+}
+
+function isHoliday(iso) {
+  return Boolean(ticinoHolidayName(iso))
+    || state.holidays.some((h) => h.holiday_date === iso);
+}
+
+function holidayName(iso) {
+  const ticino = ticinoHolidayName(iso);
+  const custom = state.holidays.find((x) => x.holiday_date === iso);
+  if (ticino && custom && custom.name && custom.name !== ticino) {
+    return `${ticino} · ${custom.name}`;
+  }
+  return ticino || (custom ? custom.name : "");
 }
 
 function toast(message, kind = "") {
@@ -159,7 +236,6 @@ function friendlyError(error) {
 // Giorni lavorativi conteggiati: esclude weekend e festività, gestisce mezze giornate.
 function requestDays(req) {
   if (!req.start_date || !req.end_date) return 0;
-  const holidays = holidaySet();
   let total = 0;
   const cur = parseISODate(req.start_date);
   const end = parseISODate(req.end_date);
@@ -168,7 +244,7 @@ function requestDays(req) {
   while (cur <= end) {
     const iso = toISODate(cur);
     const dow = cur.getDay();
-    const isWorkday = dow !== 0 && dow !== 6 && !holidays.has(iso);
+    const isWorkday = dow !== 0 && dow !== 6 && !isHoliday(iso);
     if (isWorkday) {
       if (sameDay && (req.start_half || req.end_half)) total += 0.5;
       else {
@@ -494,7 +570,7 @@ function viewPlanning() {
   const month = cursor.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const todayIso = toISODate(new Date());
-  const holidays = holidaySet();
+  const holidays = holidaySet(year);
 
   const employees = (isAdmin()
     ? state.profiles.filter((p) => p.is_active)
@@ -608,7 +684,7 @@ function viewPlanning() {
           <tbody>${rows || `<tr><td class="emp-col" colspan="${daysInMonth + 1}">Nessun dipendente attivo.</td></tr>`}</tbody>
         </table>
       </div>
-      <p class="small muted mt">Le caselle ½ indicano mezze giornate. Weekend e festività non vengono conteggiati nel saldo.</p>
+      <p class="small muted mt">Le caselle ½ indicano mezze giornate. Weekend e festività (inclusi i festivi ufficiali ticinesi) non vengono conteggiati nel saldo.</p>
     </div>`;
 }
 
@@ -1060,8 +1136,15 @@ function viewSettings() {
     </tr>`).join("");
 
   const holidayRows = state.holidays.map((h) => `
-    <tr><td class="nowrap">${fmtDate(h.holiday_date)}</td><td>${esc(h.name)}</td>
+    <tr><td class="nowrap">${fmtDate(h.holiday_date)}</td>
+      <td>${esc(h.name)}${ticinoHolidayName(h.holiday_date) ? ` <span class="small muted">(già festivo ticinese: ${esc(ticinoHolidayName(h.holiday_date))})</span>` : ""}</td>
       <td><button class="btn btn-ghost btn-sm" data-action="delete-holiday" data-id="${h.id}">Elimina</button></td></tr>`).join("");
+
+  const currentYear = new Date().getFullYear();
+  const ticinoHolidayRows = [currentYear, currentYear + 1].flatMap((y) =>
+    ticinoHolidays(y).map((h) => `
+    <tr><td class="nowrap">${fmtDate(h.holiday_date)}</td><td>${esc(h.name)}</td>
+      <td class="small muted">Automatico</td></tr>`)).join("");
 
   const fieldRows = state.customFields.map((f) => `
     <tr data-field-row="${f.id}">
@@ -1152,7 +1235,14 @@ function viewSettings() {
 
     <div class="card">
       <h3>Festività</h3>
-      <p class="card-sub">I giorni festivi non vengono conteggiati nel saldo e appaiono evidenziati nel planning.</p>
+      <p class="card-sub">I <strong>festivi ufficiali del Canton Ticino</strong> sono già inclusi
+        automaticamente per ogni anno (qui sotto ${currentYear} e ${currentYear + 1}): non vengono
+        conteggiati nel saldo e appaiono evidenziati nel planning, senza doverli inserire.
+        Qui puoi aggiungere solo festivi <strong>personalizzati aziendali</strong> (chiusure, ponti, ecc.).</p>
+      <div class="table-scroll"><table class="list">
+        <thead><tr><th>Data</th><th>Festivo ticinese</th><th></th></tr></thead>
+        <tbody>${ticinoHolidayRows}</tbody></table></div>
+      <p class="card-sub" style="margin-top:14px"><strong>Festivi personalizzati aziendali</strong></p>
       <form id="add-holiday-form" class="inline-form">
         <div class="field narrow"><label for="new-holiday-date">Data</label>
           <input class="input" id="new-holiday-date" type="date" required /></div>
@@ -1163,7 +1253,7 @@ function viewSettings() {
       ${state.holidays.length
         ? `<div class="table-scroll"><table class="list"><thead><tr><th>Data</th><th>Nome</th><th></th></tr></thead>
            <tbody>${holidayRows}</tbody></table></div>`
-        : `<div class="empty">Nessuna festività inserita.</div>`}
+        : `<div class="empty">Nessun festivo personalizzato inserito.</div>`}
     </div>
 
     <div class="card">

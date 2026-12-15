@@ -20,6 +20,11 @@ planning (griglia mensile dipendenti × giorni):
   assenza, festività e campi profilo personalizzati.
 - Saldo giorni, mezze giornate, avvisi di sovrapposizione, coda approvazioni
   e storico attività inclusi. Interfaccia in italiano, responsive.
+- **Festivi ticinesi automatici**: i 15 festivi ufficiali del Canton Ticino
+  sono calcolati dall'app per qualsiasi anno (date fisse + mobili da Pasqua)
+  ed esclusi dal saldo insieme a sabato e domenica. In Impostazioni →
+  Festività si possono aggiungere solo festivi personalizzati aziendali
+  (chiusure, ponti).
 - **Riepilogo saldi** (solo approvatore): tabella con giorni annuali,
   approvati, in attesa e residui di tutti i dipendenti, raggruppata per
   reparto con totali e selettore anno.
