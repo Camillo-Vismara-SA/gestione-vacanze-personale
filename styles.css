@@ -240,6 +240,12 @@ table.planning th.emp-col, table.planning td.emp-col {
 table.planning thead th.emp-col { background: var(--surface-2); z-index: 4; }
 .emp-name { font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .emp-meta { color: var(--muted); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.planning tr.dept-row td {
+  background: var(--surface-2); height: 30px;
+  font-weight: 800; font-size: 0.8rem; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--muted);
+}
+table.planning tr.dept-row td.emp-col { background: var(--surface-2); }
 td.day-cell { width: 34px; min-width: 34px; font-size: 0.72rem; }
 td.day-cell.weekend { background: var(--weekend); }
 td.day-cell.holiday { background: var(--holiday); }

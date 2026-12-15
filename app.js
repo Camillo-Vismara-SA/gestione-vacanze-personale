@@ -33,6 +33,18 @@ const MONTHS_IT = ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno",
                    "Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
 const DOW_IT = ["Dom","Lun","Mar","Mer","Gio","Ven","Sab"];
 
+// Reparti dell'azienda: usati nel form di invito, nelle schede dipendente
+// e per raggruppare il planning. La Edge Function invite-employee valida
+// gli stessi valori lato server.
+const DEPARTMENTS = [
+  "Autisti",
+  "Autogruisti",
+  "Meccanici",
+  "Ufficio tecnico",
+  "Amministrazione",
+  "Direzione",
+];
+
 /* ------------------------------ Utility ------------------------------ */
 
 function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
@@ -72,6 +84,37 @@ function initials(name, email) {
 }
 
 function isAdmin() { return state.profile && state.profile.role === "admin"; }
+
+// Ordinamento dipendenti: prima per reparto (nell'ordine di DEPARTMENTS,
+// eventuali reparti personalizzati dopo, "senza reparto" in fondo), poi nome.
+function departmentRank(department) {
+  const dept = String(department || "").trim();
+  if (!dept) return DEPARTMENTS.length + 1;
+  const idx = DEPARTMENTS.indexOf(dept);
+  return idx === -1 ? DEPARTMENTS.length : idx;
+}
+
+function compareProfiles(a, b) {
+  const rankDiff = departmentRank(a.department) - departmentRank(b.department);
+  if (rankDiff !== 0) return rankDiff;
+  const deptDiff = String(a.department || "").localeCompare(String(b.department || ""), "it");
+  if (deptDiff !== 0) return deptDiff;
+  return (a.full_name || a.email).localeCompare(b.full_name || b.email, "it");
+}
+
+function departmentLabel(profile) {
+  return String(profile.department || "").trim() || "Senza reparto";
+}
+
+// Opzioni del menu a tendina Reparto. Un valore personalizzato già presente
+// in scheda (non tra le categorie standard) viene preservato come opzione.
+function departmentOptionsHTML(selected) {
+  const current = String(selected || "").trim();
+  const options = [...DEPARTMENTS];
+  if (current && !options.includes(current)) options.push(current);
+  return `<option value="" ${current === "" ? "selected" : ""}>— Seleziona reparto —</option>` +
+    options.map((d) => `<option value="${esc(d)}" ${d === current ? "selected" : ""}>${esc(d)}</option>`).join("");
+}
 
 function profileById(id) { return state.profiles.find((p) => p.id === id) || null; }
 function typeById(id) { return state.absenceTypes.find((t) => t.id === id) || null; }
@@ -436,7 +479,7 @@ function viewPlanning() {
   const employees = (isAdmin()
     ? state.profiles.filter((p) => p.is_active)
     : [state.profile]
-  ).slice().sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email, "it"));
+  ).slice().sort(compareProfiles);
 
   // Mappa dipendente -> data -> richiesta (priorità: rosso > arancione > verde)
   const priority = { admin: 3, pending: 2, approved: 1, rejected: 0 };
@@ -465,7 +508,13 @@ function viewPlanning() {
       <span class="dow">${DOW_IT[date.getDay()]}</span>${d}</th>`);
   }
 
-  const rows = employees.map((emp) => {
+  const rows = employees.map((emp, empIndex) => {
+    // Intestazione di gruppo quando cambia il reparto (solo vista admin).
+    const showDeptHeader = isAdmin()
+      && (empIndex === 0 || departmentLabel(employees[empIndex - 1]) !== departmentLabel(emp));
+    const deptHeader = showDeptHeader
+      ? `<tr class="dept-row"><td class="emp-col">${esc(departmentLabel(emp))}</td><td colspan="${daysInMonth}"></td></tr>`
+      : "";
     const bal = balanceFor(emp, year);
     const cells = [];
     for (let d = 1; d <= daysInMonth; d++) {
@@ -492,7 +541,7 @@ function viewPlanning() {
             title="Nuova ${isAdmin() ? "assenza" : "richiesta"} il ${fmtDate(iso)}" aria-label="Nuova richiesta il ${fmtDate(iso)}">+</button></td>`);
       }
     }
-    return `<tr>
+    return `${deptHeader}<tr>
       <td class="emp-col">
         <div class="emp-name">${esc(emp.full_name || emp.email)}</div>
         <div class="emp-meta">${esc(emp.department || "—")} · residui ${fmtDays(bal.remaining)} gg</div>
@@ -627,7 +676,7 @@ function requestFormHTML({ req = null, presetEmployee = null, presetDate = null 
   const end = req ? req.end_date : (presetDate || today);
   const activeTypes = state.absenceTypes.filter((t) => t.is_active || (req && t.id === req.absence_type_id));
   const employees = state.profiles.filter((p) => p.is_active || (req && p.id === req.employee_id))
-    .slice().sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email, "it"));
+    .slice().sort(compareProfiles);
 
   return `
     ${isAdmin() ? `<div class="field">
@@ -845,8 +894,7 @@ function customFieldInput(def, value, empId) {
 function viewSettings() {
   const s = state.settings;
   const activeFields = state.customFields.filter((f) => f.is_active);
-  const employees = state.profiles.slice()
-    .sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email, "it"));
+  const employees = state.profiles.slice().sort(compareProfiles);
 
   const employeeCards = employees.map((p) => `
     <div class="card" data-employee-card="${p.id}">
@@ -860,7 +908,7 @@ function viewSettings() {
         <div class="field"><label>Nome e cognome</label>
           <input class="input" id="emp-name-${p.id}" value="${esc(p.full_name)}" /></div>
         <div class="field"><label>Reparto</label>
-          <input class="input" id="emp-dept-${p.id}" value="${esc(p.department)}" placeholder="Es. Ufficio, Magazzino…" /></div>
+          <select class="input" id="emp-dept-${p.id}">${departmentOptionsHTML(p.department)}</select></div>
         <div class="field"><label>Giorni ferie annuali</label>
           <input class="input" id="emp-days-${p.id}" type="number" min="0" step="0.5" value="${esc(p.annual_leave_days)}" /></div>
         <div class="field"><label>Ruolo</label>
@@ -936,11 +984,34 @@ function viewSettings() {
     </div>
 
     <div class="card">
+      <h3>Invita nuovo dipendente</h3>
+      <p class="card-sub">Compila i dati e clicca <strong>Invia invito</strong>: il dipendente riceverà
+        un'email con un link per scegliere la propria password (tu non la conosci e non devi crearla).
+        La sua scheda, già con reparto e giorni annuali, comparirà qui sotto tra i dipendenti.</p>
+      ${state._inviteSuccess ? `<div class="form-ok">${esc(state._inviteSuccess)}</div>` : ""}
+      <form id="invite-employee-form">
+        <div class="form-grid">
+          <div class="field"><label for="invite-name">Nome e cognome</label>
+            <input class="input" id="invite-name" type="text" required placeholder="Es. Mario Rossi" /></div>
+          <div class="field"><label for="invite-email">Email del dipendente</label>
+            <input class="input" id="invite-email" type="email" required placeholder="nome@azienda.it" /></div>
+          <div class="field"><label for="invite-dept">Reparto</label>
+            <select class="input" id="invite-dept" required>${departmentOptionsHTML("")}</select></div>
+          <div class="field"><label for="invite-days">Giorni ferie annuali</label>
+            <input class="input" id="invite-days" type="number" min="0" step="0.5"
+              value="${esc(s.default_annual_leave_days)}" required /></div>
+        </div>
+        <div id="invite-result"></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit" id="invite-submit">✉️ Invia invito</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
       <h3>Dipendenti</h3>
-      <p class="card-sub">Per aggiungere un dipendente: invitalo da
-        <strong>Supabase → Authentication → Users → Invite user</strong> (riceverà un'email per impostare la password),
-        poi comparirà qui sotto e potrai completare reparto, giorni annuali e campi extra.
-        Non creare mai password per conto loro in questa pagina.</p>
+      <p class="card-sub">Schede dei dipendenti, raggruppate per reparto. Da qui puoi correggere
+        nome, reparto, giorni annuali, ruolo e campi extra, oppure disattivare un account.</p>
     </div>
     ${employeeCards || `<div class="card"><div class="empty">Nessun dipendente.</div></div>`}
 
@@ -1107,6 +1178,27 @@ async function runMutation(fn, successMsg) {
     toast(friendlyError(error), "error");
     return false;
   }
+}
+
+// Estrae il messaggio (in italiano) restituito dalla Edge Function
+// invite-employee; se la funzione non è ancora stata creata su Supabase,
+// spiega il prerequisito una tantum.
+async function inviteErrorMessage(error, data) {
+  if (data && data.error) return data.error;
+  const context = error && error.context;
+  if (context && typeof context.json === "function") {
+    try {
+      const body = await context.clone().json();
+      if (body && body.error) return body.error;
+    } catch { /* corpo non JSON: si passa al messaggio generico */ }
+  }
+  const msg = (error && error.message) || "";
+  if (/failed to send|not found|404|fetch/i.test(msg)) {
+    return "La funzione di invito non è ancora attiva su Supabase: va creata una volta sola " +
+      "(Supabase → Edge Functions → Deploy a new function → nome “invite-employee”, incolla il codice " +
+      "di supabase/functions/invite-employee/index.ts). Istruzioni nella guida.";
+  }
+  return friendlyError(error);
 }
 
 function slugify(text) {
@@ -1366,6 +1458,60 @@ document.addEventListener("submit", async (event) => {
     await runMutation(
       () => sb.from("leave_requests").update(payload).eq("id", reqId),
       "Modifiche salvate.");
+    return;
+  }
+
+  if (form.id === "invite-employee-form") {
+    const fullName = document.getElementById("invite-name").value.trim();
+    const email = document.getElementById("invite-email").value.trim().toLowerCase();
+    const department = document.getElementById("invite-dept").value;
+    const annualLeaveDays = Number(document.getElementById("invite-days").value);
+    const resultBox = document.getElementById("invite-result");
+    const submitBtn = document.getElementById("invite-submit");
+
+    const showInviteError = (message) => {
+      if (resultBox) resultBox.innerHTML = `<div class="form-error">${esc(message)}</div>`;
+      toast(message, "error");
+    };
+
+    if (!fullName) { showInviteError("Inserisci nome e cognome del dipendente."); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showInviteError("Inserisci un indirizzo email valido."); return;
+    }
+    if (!DEPARTMENTS.includes(department)) {
+      showInviteError("Seleziona il reparto del dipendente."); return;
+    }
+    if (!Number.isFinite(annualLeaveDays) || annualLeaveDays < 0 || annualLeaveDays > 366) {
+      showInviteError("I giorni di ferie annuali devono essere un numero tra 0 e 366."); return;
+    }
+    if (state.profiles.some((p) => String(p.email || "").toLowerCase() === email)) {
+      showInviteError(`Esiste già un dipendente con l'email ${email}. Controlla l'elenco qui sotto.`);
+      return;
+    }
+
+    state._inviteSuccess = null;
+    if (resultBox) resultBox.innerHTML = "";
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Invio in corso…"; }
+    try {
+      const { data, error } = await sb.functions.invoke("invite-employee", {
+        body: { email, full_name: fullName, department, annual_leave_days: annualLeaveDays },
+      });
+      if (error || !data || data.ok !== true) {
+        showInviteError(await inviteErrorMessage(error, data));
+        return;
+      }
+      state._inviteSuccess =
+        `Invito inviato a ${fullName} (${email}), reparto ${department}. ` +
+        "Riceverà un'email per scegliere la propria password; la sua scheda è già qui sotto tra i dipendenti." +
+        (data.warning ? ` ⚠️ ${data.warning}` : "");
+      toast(`Invito inviato a ${email}.`, "success");
+      await refresh();
+    } catch (error) {
+      showInviteError(await inviteErrorMessage(error, null));
+    } finally {
+      const btn = document.getElementById("invite-submit");
+      if (btn) { btn.disabled = false; btn.textContent = "✉️ Invia invito"; }
+    }
     return;
   }
 

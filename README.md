@@ -36,6 +36,8 @@ styles.css            Stili
 app.js                Logica dell'applicazione
 config.js             URL Supabase + chiave anon (da compilare, passo 4)
 supabase/schema.sql   Database completo: tabelle, trigger, RLS, seed
+supabase/functions/invite-employee/index.ts
+                      Edge Function per invitare dipendenti dall'app (passo 7)
 README.md             Questa guida
 ```
 
@@ -77,7 +79,7 @@ README.md             Questa guida
 
 > Consiglio di sicurezza: in **Authentication → Providers → Email** disattiva
 > “Allow new users to sign up”, così gli account li crei/inviti solo tu.
-> Gli inviti via email (passo 7) continuano a funzionare.
+> Gli inviti via email dall'app (passi 7–8) continuano a funzionare.
 
 ## Passo 4 — Collega il frontend a Supabase
 
@@ -132,18 +134,43 @@ Perché i link di invito e di reset password riportino alla piattaforma:
 3. **Redirect URLs**: aggiungi lo stesso indirizzo (e, se vuoi provare in
    locale, anche `http://localhost:8000/`).
 
-## Passo 7 — Invita i dipendenti e invia loro il link via email
+## Passo 7 — Attiva l'invito dall'app (una volta sola)
+
+I dipendenti si invitano **direttamente dall'interfaccia della piattaforma**
+(Impostazioni → Invita nuovo dipendente), scegliendo anche il reparto
+(Autisti, Autogruisti, Meccanici, Ufficio tecnico, Amministrazione,
+Direzione). Per farlo in sicurezza serve una piccola funzione sul server
+Supabase, da creare **una volta sola**:
+
+1. In Supabase, nel menu di sinistra, apri **Edge Functions**.
+2. Clicca **Deploy a new function**.
+3. Come nome scrivi esattamente **`invite-employee`**.
+4. Cancella il codice di esempio e incolla **tutto** il contenuto del file
+   [`supabase/functions/invite-employee/index.ts`](supabase/functions/invite-employee/index.ts)
+   di questo progetto.
+5. Clicca **Deploy** e aspetta la conferma.
+
+Non servono chiavi da inserire: Supabase fornisce automaticamente alla
+funzione le credenziali interne. La funzione verifica che a invitare sia
+l'amministratore; un dipendente normale non può usarla.
+
+> Perché non basta il frontend? Invitare utenti richiede la chiave
+> `service_role`, che **non deve mai** stare nel codice pubblicato su
+> GitHub Pages: per questo l'invito passa dalla Edge Function sul server.
+
+## Passo 8 — Invita i dipendenti dall'app
 
 Per ogni dipendente:
 
-1. In Supabase vai in **Authentication → Users → Invite user** e inserisci la
-   sua email. Riceverà un'email di invito: cliccando il link arriverà sulla
-   piattaforma e imposterà **la propria password** (tu non la conosci).
-2. Apri la piattaforma con il tuo account admin → **Impostazioni →
-   Dipendenti**: il nuovo dipendente comparirà nell'elenco. Completa nome,
-   reparto, giorni ferie annuali ed eventuali campi personalizzati, poi
-   **Salva dipendente**.
-3. Inviagli anche una tua email con il link della piattaforma, ad esempio:
+1. Apri la piattaforma con il tuo account admin → **Impostazioni →
+   Invita nuovo dipendente**.
+2. Inserisci **nome e cognome**, **email**, **reparto** (menu a tendina) e
+   **giorni ferie annuali**, poi clicca **✉️ Invia invito**.
+3. Il dipendente riceve un'email di invito: cliccando il link arriva sulla
+   piattaforma e imposta **la propria password** (tu non la conosci).
+   La sua scheda, già categorizzata per reparto, compare subito in
+   **Impostazioni → Dipendenti** e nel planning (raggruppato per reparto).
+4. Inviagli anche una tua email con il link della piattaforma, ad esempio:
 
    > Ciao, da oggi le ferie si richiedono sulla nuova piattaforma:
    > https://TUO-UTENTE.github.io/gestione-vacanze-personale/
@@ -151,8 +178,10 @@ Per ogni dipendente:
    > Accedi, clicca “Nuova richiesta”, scegli le date e invia:
    > la richiesta apparirà in arancione finché non la approvo (verde).
 
-> Non creare mai account/password per conto dei dipendenti dal frontend:
-> l'invito da Supabase è il flusso sicuro (la password la sceglie solo loro).
+> Non creare mai password per conto dei dipendenti: con l'invito la
+> password la sceglie solo loro. In alternativa resta possibile invitare da
+> Supabase → **Authentication → Users → Invite user**, completando poi la
+> scheda in Impostazioni → Dipendenti.
 
 ## Come si usa
 
@@ -175,9 +204,12 @@ Per ogni dipendente:
 - **Richieste**: coda con le attese in cima, approva/rifiuta con un clic,
   filtri per stato e ricerca.
 - **Inserisci assenza**: per qualsiasi dipendente; nasce approvata e rossa.
-- **Impostazioni**: regole generali, schede dipendenti (reparto, giorni
-  annuali, ruolo, attivo/disattivo, campi extra), tipi di assenza,
-  festività, definizioni campi profilo personalizzati.
+- **Impostazioni**: regole generali, invito nuovi dipendenti dall'app
+  (con reparto: Autisti, Autogruisti, Meccanici, Ufficio tecnico,
+  Amministrazione, Direzione), schede dipendenti (reparto, giorni annuali,
+  ruolo, attivo/disattivo, campi extra), tipi di assenza, festività,
+  definizioni campi profilo personalizzati. Il planning raggruppa i
+  dipendenti per reparto.
 - **Storico**: registro automatico di creazioni, modifiche e decisioni.
 
 ## Note di sicurezza
