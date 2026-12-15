@@ -7,7 +7,7 @@
    ============================================================================ */
 
 const COMPANY_NAME = "Camillo Vismara SA";
-const APP_SUBTITLE = "Gestione vacanze e ferie del personale";
+const APP_SUBTITLE = "Gestione ferie e permessi";
 
 const $app = document.getElementById("app");
 const $modalRoot = document.getElementById("modal-root");
