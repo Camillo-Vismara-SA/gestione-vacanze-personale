@@ -393,3 +393,12 @@ input[type="color"].input { padding: 4px; height: 42px; }
   .user-chip .user-name { display: none; }
   .detail-grid { grid-template-columns: 118px 1fr; }
 }
+
+/* ---------- Footer copyright ---------- */
+.app-footer {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.78rem;
+  padding: 18px 12px 26px;
+}
+.auth-card .app-footer { padding: 20px 0 0; }
