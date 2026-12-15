@@ -15,6 +15,8 @@ planning (griglia mensile dipendenti × giorni):
   assenza, festività e campi profilo personalizzati.
 - Saldo giorni, mezze giornate, avvisi di sovrapposizione, coda approvazioni
   e storico attività inclusi. Interfaccia in italiano, responsive.
+- **Notifiche email** (facoltative, passo 9): l'approvatore riceve un'email
+  a ogni nuova richiesta; il dipendente riceve l'esito (approvata/rifiutata).
 
 ## Architettura
 
@@ -38,6 +40,8 @@ config.js             URL Supabase + chiave anon (da compilare, passo 4)
 supabase/schema.sql   Database completo: tabelle, trigger, RLS, seed
 supabase/functions/invite-employee/index.ts
                       Edge Function per invitare dipendenti dall'app (passo 7)
+supabase/functions/notify-leave-request/index.ts
+                      Edge Function per le notifiche email (passo 9)
 README.md             Questa guida
 ```
 
@@ -182,6 +186,87 @@ Per ogni dipendente:
 > password la sceglie solo loro. In alternativa resta possibile invitare da
 > Supabase → **Authentication → Users → Invite user**, completando poi la
 > scheda in Impostazioni → Dipendenti.
+
+## Passo 9 — Attiva le notifiche email (facoltativo, una volta sola)
+
+Con le notifiche attive:
+
+- 📩 **All'approvatore** arriva un'email a ogni nuova richiesta di un
+  dipendente (nome, reparto, tipo, date, nota).
+- 📩 **Al dipendente** arriva un'email quando la richiesta viene approvata
+  o rifiutata (con l'eventuale nota dell'approvatore).
+
+Supabase da solo manda solo le email di invito/password, quindi per le
+notifiche serve un servizio di invio email: usiamo
+[Resend](https://resend.com) (piano gratuito sufficiente). La logica sta
+nella Edge Function
+[`supabase/functions/notify-leave-request/index.ts`](supabase/functions/notify-leave-request/index.ts),
+chiamata da un Database Webhook a ogni creazione/decisione su una richiesta.
+
+### 9a. Crea l'account Resend e la chiave API
+
+1. Vai su [resend.com](https://resend.com) e registrati **con la tua email
+   aziendale** (quella dove vuoi ricevere le notifiche).
+2. Nel menu apri **API Keys → Create API Key**, dalle un nome (es.
+   `gestione-vacanze`) e copia la chiave: la vedrai una volta sola.
+
+### 9b. Salva i segreti su Supabase
+
+1. In Supabase apri **Edge Functions → Secrets** (o **Manage secrets**).
+2. Aggiungi questi due segreti:
+   - `RESEND_API_KEY` = la chiave copiata da Resend.
+   - `WEBHOOK_SECRET` = una frase segreta a tua scelta, lunga e difficile da
+     indovinare (es. 4–5 parole a caso). Servirà identica al passo 9d:
+     **non** metterla nel codice né su GitHub.
+3. (Facoltativo, dopo la verifica dominio del punto 9e)
+   `NOTIFY_FROM_EMAIL` = mittente, es.
+   `Gestione Vacanze <ferie@tua-azienda.ch>`; ed eventualmente
+   `NOTIFY_REPLY_TO` = email per le risposte.
+
+### 9c. Pubblica la funzione di notifica
+
+Come per l'invito (passo 7), ma con un dettaglio in più:
+
+1. **Edge Functions → Deploy a new function**, nome esatto:
+   **`notify-leave-request`**.
+2. Cancella il codice di esempio e incolla **tutto** il contenuto di
+   [`supabase/functions/notify-leave-request/index.ts`](supabase/functions/notify-leave-request/index.ts).
+3. **Disattiva “Verify JWT”** per questa funzione (interruttore nelle
+   impostazioni della funzione, se la dashboard lo mostra): il webhook non
+   ha un utente loggato, si autentica con l'header segreto del passo 9d.
+4. Clicca **Deploy**.
+
+### 9d. Collega il Database Webhook
+
+1. In Supabase apri **Database → Webhooks → Create a new webhook**
+   (se chiede di abilitare i webhook, conferma).
+2. Nome: `notifiche-richieste`. Tabella: **`leave_requests`**.
+   Eventi: spunta **Insert** e **Update**.
+3. Tipo di destinazione: **Supabase Edge Function** → scegli
+   **`notify-leave-request`**, metodo **POST**.
+4. In **HTTP Headers** aggiungi un header:
+   - Nome: `x-webhook-secret`
+   - Valore: **la stessa frase segreta** messa in `WEBHOOK_SECRET` (passo 9b).
+5. Salva/crea il webhook.
+
+Da ora: nuova richiesta di un dipendente → email all'approvatore;
+approvazione/rifiuto → email al dipendente. Le assenze inserite
+dall'approvatore (rosse) non generano email.
+
+### 9e. Verifica il dominio su Resend (per scrivere ai dipendenti)
+
+> ⚠️ **Importante:** finché non verifichi il tuo dominio aziendale su
+> Resend, le email possono partire solo dal mittente di prova
+> `onboarding@resend.dev` e **solo verso l'email con cui ti sei registrato
+> su Resend**. Quindi le notifiche a te funzionano subito, ma quelle ai
+> dipendenti partiranno solo dopo la verifica del dominio.
+
+Per verificarlo: su Resend apri **Domains → Add Domain**, inserisci il
+dominio aziendale (es. `tua-azienda.ch`) e aggiungi nel DNS del dominio i
+record che Resend ti mostra (SPF/DKIM). Quando Resend segna il dominio come
+**Verified**, imposta il secret `NOTIFY_FROM_EMAIL` (passo 9b) con un
+mittente del tuo dominio, es. `Gestione Vacanze <ferie@tua-azienda.ch>`.
+Da quel momento le email arrivano anche ai dipendenti.
 
 ## Come si usa
 
