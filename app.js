@@ -23,6 +23,7 @@ const state = {
   settings: { company_name: "Gestione Vacanze Personale", default_annual_leave_days: 25, allow_half_days: true },
   view: "planning",
   monthCursor: startOfMonth(new Date()),
+  balanceYear: new Date().getFullYear(),
   requestFilter: "all",
   requestSearch: "",
   needsPasswordSetup: false,
@@ -430,7 +431,7 @@ function renderApp() {
     ["new", isAdmin() ? "➕ Inserisci assenza" : "➕ Nuova richiesta"],
     ["profile", "👤 Profilo e saldo"],
   ];
-  if (isAdmin()) tabs.push(["settings", "⚙️ Impostazioni"], ["activity", "🕘 Storico"]);
+  if (isAdmin()) tabs.push(["balances", "📊 Riepilogo saldi"], ["settings", "⚙️ Impostazioni"], ["activity", "🕘 Storico"]);
 
   $app.innerHTML = `
     <header class="topbar">
@@ -460,6 +461,7 @@ function renderView() {
     case "requests": return viewRequests();
     case "new": return viewNewRequest();
     case "profile": return viewProfile();
+    case "balances": return isAdmin() ? viewBalances() : viewPlanning();
     case "settings": return isAdmin() ? viewSettings() : viewPlanning();
     case "activity": return isAdmin() ? viewActivity() : viewPlanning();
     default: return viewPlanning();
@@ -870,6 +872,105 @@ function viewProfile() {
     </div>`;
 }
 
+/* --------------------------- Riepilogo saldi --------------------------- */
+// Solo admin: saldo ferie di tutti i dipendenti, raggruppato per reparto.
+
+function viewBalances() {
+  const year = state.balanceYear;
+  const employees = state.profiles.slice().sort(compareProfiles);
+  const rowsData = employees.map((emp) => ({ emp, bal: balanceFor(emp, year) }));
+
+  const sum = (list, key) => list.reduce((acc, r) => acc + r.bal[key], 0);
+  const activeRows = rowsData.filter((r) => r.emp.is_active);
+  const totals = {
+    annual: sum(activeRows, "annual"),
+    approved: sum(activeRows, "approved"),
+    pending: sum(activeRows, "pending"),
+    remaining: sum(activeRows, "remaining"),
+  };
+
+  const remainingCell = (bal) => {
+    const cls = bal.remaining < 0 ? "balance-negative"
+      : bal.remaining <= 5 ? "balance-low" : "balance-ok";
+    return `<span class="balance-remaining ${cls}">${fmtDays(bal.remaining)} gg</span>`;
+  };
+
+  // Raggruppa per reparto mantenendo l'ordinamento di compareProfiles.
+  const groups = [];
+  for (const row of rowsData) {
+    const label = departmentLabel(row.emp);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.rows.push(row);
+    else groups.push({ label, rows: [row] });
+  }
+
+  const bodyRows = groups.map((group) => {
+    const groupActive = group.rows.filter((r) => r.emp.is_active);
+    const employeeRows = group.rows.map(({ emp, bal }) => `
+      <tr class="${emp.is_active ? "" : "row-inactive"}">
+        <td>
+          <div class="emp-name">${esc(emp.full_name || emp.email)}</div>
+          <div class="emp-meta">${esc(emp.email)}${emp.role === "admin" ? " · Approvatore" : ""}</div>
+        </td>
+        <td>${esc(departmentLabel(emp))}${emp.is_active ? "" : ` <span class="status-pill status-rejected">Disattivato</span>`}</td>
+        <td class="num">${fmtDays(bal.annual)} gg</td>
+        <td class="num">${fmtDays(bal.approved)} gg</td>
+        <td class="num">${bal.pending > 0
+          ? `<span class="balance-pending">${fmtDays(bal.pending)} gg</span>`
+          : `${fmtDays(bal.pending)} gg`}</td>
+        <td class="num">${remainingCell(bal)}</td>
+      </tr>`).join("");
+    return `
+      <tr class="dept-row"><td colspan="6">${esc(group.label)}</td></tr>
+      ${employeeRows}
+      <tr class="subtotal-row">
+        <td colspan="2">Totale ${esc(group.label)} (${groupActive.length} attivi)</td>
+        <td class="num">${fmtDays(sum(groupActive, "annual"))} gg</td>
+        <td class="num">${fmtDays(sum(groupActive, "approved"))} gg</td>
+        <td class="num">${fmtDays(sum(groupActive, "pending"))} gg</td>
+        <td class="num">${remainingCell({ remaining: sum(groupActive, "remaining") })}</td>
+      </tr>`;
+  }).join("");
+
+  return `
+    <h2>Riepilogo saldi ${year}</h2>
+    <p class="lead">Saldo ferie di tutti i dipendenti, raggruppato per reparto.
+      I residui sono i giorni annuali meno quelli già approvati; le richieste in attesa non sono ancora scalate.</p>
+    <div class="stats">
+      <div class="stat blue"><div class="value">${activeRows.length}</div><div class="label">Dipendenti attivi</div></div>
+      <div class="stat green"><div class="value">${fmtDays(totals.approved)}</div><div class="label">Giorni approvati ${year}</div></div>
+      <div class="stat orange"><div class="value">${fmtDays(totals.pending)}</div><div class="label">Giorni in attesa</div></div>
+      <div class="stat"><div class="value">${fmtDays(totals.remaining)}</div><div class="label">Giorni residui totali</div></div>
+    </div>
+    <div class="card">
+      <div class="planning-head">
+        <button class="btn btn-ghost btn-sm" data-action="balance-year-prev">← Anno prec.</button>
+        <div class="month-title">${year}</div>
+        <button class="btn btn-ghost btn-sm" data-action="balance-year-next">Anno succ. →</button>
+        <button class="btn btn-ghost btn-sm" data-action="balance-year-today">Anno corrente</button>
+      </div>
+      ${rowsData.length ? `<div class="table-scroll"><table class="list balances">
+        <thead><tr>
+          <th>Dipendente</th><th>Reparto</th>
+          <th class="num">Giorni annuali</th><th class="num">Approvati / usati</th>
+          <th class="num">In attesa</th><th class="num">Residui</th>
+        </tr></thead>
+        <tbody>${bodyRows}</tbody>
+        <tfoot><tr class="total-row">
+          <td colspan="2">Totale generale (${activeRows.length} dipendenti attivi)</td>
+          <td class="num">${fmtDays(totals.annual)} gg</td>
+          <td class="num">${fmtDays(totals.approved)} gg</td>
+          <td class="num">${fmtDays(totals.pending)} gg</td>
+          <td class="num">${remainingCell(totals)}</td>
+        </tr></tfoot>
+      </table></div>
+      <p class="small muted mt">I totali includono solo i dipendenti attivi.
+        Residui in <strong>arancione</strong> se sono 5 giorni o meno, in <strong>rosso</strong> se negativi.
+        Weekend e festività non vengono conteggiati.</p>`
+      : `<div class="empty"><div class="big">📊</div>Nessun dipendente presente.</div>`}
+    </div>`;
+}
+
 /* ----------------------------- Impostazioni ----------------------------- */
 
 function customFieldInput(def, value, empId) {
@@ -1238,6 +1339,15 @@ async function handleAction(action, el) {
       renderApp(); break;
     case "month-today":
       state.monthCursor = startOfMonth(new Date());
+      renderApp(); break;
+    case "balance-year-prev":
+      state.balanceYear -= 1;
+      renderApp(); break;
+    case "balance-year-next":
+      state.balanceYear += 1;
+      renderApp(); break;
+    case "balance-year-today":
+      state.balanceYear = new Date().getFullYear();
       renderApp(); break;
     case "new-on-date":
       state._presetEmployee = el.dataset.employee;

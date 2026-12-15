@@ -15,6 +15,9 @@ planning (griglia mensile dipendenti × giorni):
   assenza, festività e campi profilo personalizzati.
 - Saldo giorni, mezze giornate, avvisi di sovrapposizione, coda approvazioni
   e storico attività inclusi. Interfaccia in italiano, responsive.
+- **Riepilogo saldi** (solo approvatore): tabella con giorni annuali,
+  approvati, in attesa e residui di tutti i dipendenti, raggruppata per
+  reparto con totali e selettore anno.
 - **Notifiche email** (facoltative, passo 9): l'approvatore riceve un'email
   a ogni nuova richiesta; il dipendente riceve l'esito (approvata/rifiutata).
 

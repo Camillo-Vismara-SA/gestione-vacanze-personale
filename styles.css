@@ -286,6 +286,28 @@ table.list th { color: var(--muted); font-size: 0.8rem; text-transform: uppercas
 .status-admin { background: var(--admin-bg); color: #991b1b; }
 .status-rejected, .status-cancelled { background: var(--rejected-bg); color: #475569; }
 
+/* ---------- Riepilogo saldi (admin) ---------- */
+table.list.balances { min-width: 760px; }
+table.list.balances th.num, table.list.balances td.num { text-align: right; white-space: nowrap; }
+table.list.balances tr.dept-row td {
+  background: var(--surface-2); font-weight: 800; font-size: 0.8rem;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
+  padding-top: 8px; padding-bottom: 8px;
+}
+table.list.balances tr.subtotal-row td {
+  background: var(--surface-2); font-weight: 700; font-size: 0.88rem;
+}
+table.list.balances tr.total-row td {
+  background: #dbeafe; font-weight: 800; border-top: 2px solid var(--brand);
+  border-bottom: none;
+}
+table.list.balances tr.row-inactive td { color: var(--muted); }
+.balance-remaining { font-weight: 800; }
+.balance-remaining.balance-ok { color: var(--approved); }
+.balance-remaining.balance-low { color: #c2410c; }
+.balance-remaining.balance-negative { color: var(--admin); }
+.balance-pending { color: #c2410c; font-weight: 700; }
+
 .empty {
   text-align: center; color: var(--muted); padding: 34px 16px;
 }
