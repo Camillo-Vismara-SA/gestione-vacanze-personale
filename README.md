@@ -1,4 +1,9 @@
-# Gestione Vacanze Personale
+# Gestione Vacanze Personale — Camillo Vismara SA
+
+Interfaccia con branding aziendale **Camillo Vismara SA** nei colori aziendali
+**RAL 1007** (giallo narciso, `#E49E00`) con testo antracite; i colori di
+stato del planning restano arancione (in attesa), verde (approvate) e rosso
+(inserite dall'approvatore).
 
 Piattaforma condivisa per gestire ferie e assenze del personale, in stile
 planning (griglia mensile dipendenti × giorni):

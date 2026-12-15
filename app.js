@@ -6,6 +6,9 @@
    qui la UI nasconde solo ciò che l'utente non può fare comunque.
    ============================================================================ */
 
+const COMPANY_NAME = "Camillo Vismara SA";
+const APP_SUBTITLE = "Gestione vacanze e ferie del personale";
+
 const $app = document.getElementById("app");
 const $modalRoot = document.getElementById("modal-root");
 const $toastRoot = document.getElementById("toast-root");
@@ -332,7 +335,7 @@ function renderFatal(message) {
 
 function renderSetup() {
   $app.innerHTML = `<div class="auth-wrap"><div class="auth-card wide">
-    <div class="logo-badge">🗓️</div>
+    <div class="logo-badge">V</div>
     <h1 style="text-align:center">Configurazione da completare</h1>
     <p class="subtitle" style="text-align:center">
       La piattaforma è pronta, ma mancano i dati di collegamento a Supabase
@@ -354,8 +357,9 @@ function renderSetup() {
 
 function renderLogin(errorMsg = "", okMsg = "") {
   $app.innerHTML = `<div class="auth-wrap"><div class="auth-card">
-    <div class="logo-badge">🗓️</div>
-    <h1>${esc(state.settings.company_name || "Gestione Vacanze Personale")}</h1>
+    <div class="logo-badge">V</div>
+    <h1>${COMPANY_NAME}</h1>
+    <p class="brand-subtitle">${APP_SUBTITLE}</p>
     <p class="subtitle">Accedi con il tuo account personale per gestire le tue ferie.</p>
     ${errorMsg ? `<div class="form-error">${esc(errorMsg)}</div>` : ""}
     ${okMsg ? `<div class="form-ok">${esc(okMsg)}</div>` : ""}
@@ -381,7 +385,7 @@ function renderSetPassword(errorMsg = "") {
   $app.innerHTML = `<div class="auth-wrap"><div class="auth-card">
     <div class="logo-badge">🔐</div>
     <h1>Imposta la tua password</h1>
-    <p class="subtitle">Scegli la password con cui accederai alla piattaforma ferie.</p>
+    <p class="subtitle">Scegli la password con cui accederai alla piattaforma ferie di ${COMPANY_NAME}.</p>
     ${errorMsg ? `<div class="form-error">${esc(errorMsg)}</div>` : ""}
     <form id="set-password-form">
       <div class="field">
@@ -436,7 +440,7 @@ function renderApp() {
   $app.innerHTML = `
     <header class="topbar">
       <div class="topbar-inner">
-        <div class="brand"><span class="logo-badge">🗓️</span>${esc(state.settings.company_name)}</div>
+        <div class="brand"><span class="logo-badge">V</span><span class="brand-text"><span class="brand-name">${COMPANY_NAME}</span><span class="brand-sub">${APP_SUBTITLE}</span></span></div>
         <div class="spacer"></div>
         <div class="user-chip">
           <span class="avatar">${esc(initials(me.full_name, me.email))}</span>
