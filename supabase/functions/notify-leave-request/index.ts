@@ -37,7 +37,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const SITE_URL = "https://vismarasacha.github.io/gestione-vacanze-personale/";
+const SITE_URL = "https://camillo-vismara-sa.github.io/gestione-vacanze-personale/";
 const DEFAULT_FROM = "Gestione Vacanze <onboarding@resend.dev>";
 
 interface LeaveRequestRow {

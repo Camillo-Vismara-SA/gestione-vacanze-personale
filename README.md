@@ -30,6 +30,12 @@ planning (griglia mensile dipendenti × giorni):
   reparto con totali e selettore anno.
 - **Notifiche email** (facoltative, passo 9): l'approvatore riceve un'email
   a ogni nuova richiesta; il dipendente riceve l'esito (approvata/rifiutata).
+- **Vista semplice dipendenti**: schermata essenziale per telefono/tablet
+  (saldo in grande, pulsante "Richiedi ferie o permesso", prossima assenza,
+  elenco richieste con colori di stato). Attiva di default su schermi
+  piccoli; l'interruttore "Vista semplice" nel Profilo la accende/spegne e
+  la scelta resta salvata sul dispositivo (localStorage). Su mobile la
+  navigazione è una barra in basso.
 
 ## Architettura
 
@@ -293,7 +299,11 @@ Da quel momento le email arrivano anche ai dipendenti.
   ed eventuali sovrapposizioni con le proprie assenze.
 - Può modificare/eliminare solo le richieste **in attesa**. Dopo
   l'approvazione: sola lettura.
-- **Profilo e saldo**: dati personali, saldo annuale, cambio password.
+- **Profilo e saldo**: dati personali, saldo annuale, cambio password e
+  interruttore **Vista semplice** (schermata essenziale per telefono/tablet;
+  attiva di default su schermi piccoli, scelta salvata sul dispositivo).
+  Con la vista semplice attiva le sezioni diventano Inizio / Nuova richiesta /
+  Profilo, senza planning mensile.
 
 **Approvatore (admin)**
 

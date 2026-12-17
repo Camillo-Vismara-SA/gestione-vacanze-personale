@@ -97,6 +97,43 @@ function initials(name, email) {
 
 function isAdmin() { return state.profile && state.profile.role === "admin"; }
 
+// Vista semplice dipendenti: preferenza salvata sul dispositivo
+// (localStorage, chiave per utente). La RLS non permette al dipendente di
+// aggiornare il proprio profilo, quindi niente salvataggio su database.
+// Senza preferenza salvata: attiva di default su schermi piccoli (telefono),
+// vista completa su schermi grandi. L'admin non la usa mai.
+function simpleViewKey() {
+  return state.profile ? `vismara-vista-semplice:${state.profile.id}` : null;
+}
+function isSimpleView() {
+  if (!state.profile || isAdmin()) return false;
+  try {
+    const saved = window.localStorage.getItem(simpleViewKey());
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+  } catch { /* localStorage non disponibile: si usa il default */ }
+  return window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
+}
+function setSimpleView(enabled) {
+  try {
+    window.localStorage.setItem(simpleViewKey(), enabled ? "1" : "0");
+  } catch { /* se non si può salvare, vale per questa sessione */ }
+  state.view = enabled ? "simple" : "planning";
+  renderApp();
+}
+function simpleViewToggleHTML() {
+  return `<div class="simple-toggle">
+    <div>
+      <strong>Vista semplice</strong>
+      <div class="small muted">Schermata essenziale per telefono e tablet: saldo, nuova richiesta e le tue assenze. La scelta resta salvata su questo dispositivo.</div>
+    </div>
+    <label class="switch" aria-label="Attiva o disattiva la vista semplice">
+      <input type="checkbox" data-change="simple-view" ${isSimpleView() ? "checked" : ""} />
+      <span class="switch-track"></span>
+    </label>
+  </div>`;
+}
+
 // Ordinamento dipendenti: prima per reparto (nell'ordine di DEPARTMENTS,
 // eventuali reparti personalizzati dopo, "senza reparto" in fondo), poi nome.
 function departmentRank(department) {
@@ -234,7 +271,9 @@ function friendlyError(error) {
 /* --------------------------- Calcoli ferie --------------------------- */
 
 // Giorni lavorativi conteggiati: esclude weekend e festività, gestisce mezze giornate.
-function requestDays(req) {
+// Con `year` conta solo i giorni di quell'anno: una richiesta a cavallo
+// d'anno (es. 28 dicembre → 4 gennaio) scala da entrambi i saldi annuali.
+function requestDays(req, year = null) {
   if (!req.start_date || !req.end_date) return 0;
   let total = 0;
   const cur = parseISODate(req.start_date);
@@ -244,7 +283,8 @@ function requestDays(req) {
   while (cur <= end) {
     const iso = toISODate(cur);
     const dow = cur.getDay();
-    const isWorkday = dow !== 0 && dow !== 6 && !isHoliday(iso);
+    const isWorkday = dow !== 0 && dow !== 6 && !isHoliday(iso)
+      && (year === null || cur.getFullYear() === year);
     if (isWorkday) {
       if (sameDay && (req.start_half || req.end_half)) total += 0.5;
       else {
@@ -262,11 +302,10 @@ function balanceFor(profile, year = new Date().getFullYear()) {
   let approved = 0, pending = 0;
   for (const req of state.requests) {
     if (req.employee_id !== profile.id) continue;
-    if (parseISODate(req.start_date).getFullYear() !== year) continue;
     const type = typeById(req.absence_type_id);
     if (type && !type.deducts_balance) continue;
-    if (req.status === "approved") approved += requestDays(req);
-    else if (req.status === "pending") pending += requestDays(req);
+    if (req.status === "approved") approved += requestDays(req, year);
+    else if (req.status === "pending") pending += requestDays(req, year);
   }
   const annual = Number(profile.annual_leave_days || 0);
   return { annual, approved, pending, remaining: annual - approved };
@@ -357,6 +396,7 @@ async function loadAndRender() {
   if (state.needsPasswordSetup) { renderSetPassword(); return; }
   if (!state.profile) { renderNoProfile(); return; }
   if (!state.profile.is_active) { renderInactive(); return; }
+  if (isSimpleView() && state.view === "planning") state.view = "simple";
   renderApp();
 }
 
@@ -519,15 +559,23 @@ function pendingCount() {
 
 function renderApp() {
   const me = state.profile;
-  const tabs = [
-    ["planning", "📅 Planning"],
-    ["requests", isAdmin() ? "📥 Richieste" : "📥 Le mie richieste"],
-    ["new", isAdmin() ? "➕ Inserisci assenza" : "➕ Nuova richiesta"],
-    ["profile", "👤 Profilo e saldo"],
-  ];
+  const simple = isSimpleView();
+  const tabs = simple
+    ? [
+        ["simple", "🏠 Inizio"],
+        ["new", "➕ Nuova richiesta"],
+        ["profile", "👤 Profilo"],
+      ]
+    : [
+        ["planning", "📅 Planning"],
+        ["requests", isAdmin() ? "📥 Richieste" : "📥 Le mie richieste"],
+        ["new", isAdmin() ? "➕ Inserisci assenza" : "➕ Nuova richiesta"],
+        ["profile", "👤 Profilo e saldo"],
+      ];
   if (isAdmin()) tabs.push(["balances", "📊 Riepilogo saldi"], ["settings", "⚙️ Impostazioni"], ["activity", "🕘 Storico"]);
 
   $app.innerHTML = `
+    <div class="app-shell${simple ? " app-simple" : ""}">
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand"><span class="brand-logo-wrap"><img class="brand-logo" src="${LOGO_SYMBOL_DATA_URI}" alt="" aria-hidden="true" /></span><span class="brand-text"><span class="brand-name">${COMPANY_NAME}</span><span class="brand-sub">${APP_SUBTITLE}</span></span></div>
@@ -547,11 +595,15 @@ function renderApp() {
           </button>`).join("")}
       </nav>
     </header>
-    <main class="page">${renderView()}</main>${copyrightFooter()}`;
+    <main class="page">${renderView()}</main>${copyrightFooter()}</div>`;
 }
 
 function renderView() {
+  if (!isAdmin() && isSimpleView() && ["simple", "planning", "requests"].includes(state.view)) {
+    return viewSimple();
+  }
   switch (state.view) {
+    case "simple": return isAdmin() ? viewPlanning() : viewSimple();
     case "requests": return viewRequests();
     case "new": return viewNewRequest();
     case "profile": return viewProfile();
@@ -560,6 +612,83 @@ function renderView() {
     case "activity": return isAdmin() ? viewActivity() : viewPlanning();
     default: return viewPlanning();
   }
+}
+
+/* --------------------------- Vista semplice --------------------------- */
+// Schermata essenziale per i dipendenti (telefono/tablet): saldo in
+// grande, pulsante per la nuova richiesta, prossima assenza ed elenco
+// semplice delle proprie richieste con i colori di stato.
+
+function viewSimple() {
+  const me = state.profile;
+  const year = new Date().getFullYear();
+  const bal = balanceFor(me, year);
+  const todayIso = toISODate(new Date());
+  const mine = state.requests
+    .filter((r) => r.employee_id === me.id)
+    .slice()
+    .sort((a, b) => {
+      const aFuture = a.end_date >= todayIso ? 0 : 1;
+      const bFuture = b.end_date >= todayIso ? 0 : 1;
+      if (aFuture !== bFuture) return aFuture - bFuture;
+      return aFuture === 0
+        ? a.start_date.localeCompare(b.start_date)
+        : b.start_date.localeCompare(a.start_date);
+    });
+  const next = mine.find((r) => ["pending", "approved"].includes(r.status) && r.end_date >= todayIso) || null;
+  const firstName = String(me.full_name || "").trim().split(/\s+/)[0] || "";
+
+  const requestCard = (req) => {
+    const type = typeById(req.absence_type_id);
+    const cls = requestClass(req);
+    return `<article class="simple-request simple-request-${cls}">
+      <div class="simple-request-main">
+        <div class="simple-request-type">${esc(type ? type.name : "Assenza")}</div>
+        <div class="simple-request-dates">${fmtDate(req.start_date)} → ${fmtDate(req.end_date)}${(req.start_half || req.end_half) ? " · con mezze giornate" : ""}</div>
+        <div class="small muted">${fmtDays(requestDays(req))} giorni lavorativi</div>
+      </div>
+      <span class="status-pill status-${cls}">${esc(statusLabel(req))}</span>
+      ${requestActions(req)}
+    </article>`;
+  };
+
+  return `
+    <div class="simple-home">
+      <h2>Ciao${firstName ? ` ${esc(firstName)}` : ""} 👋</h2>
+      <p class="lead">Ecco la tua situazione ferie ${year}, in breve.</p>
+
+      <section class="simple-balance" aria-label="Saldo ferie">
+        <div class="simple-balance-label">Ti restano</div>
+        <div class="simple-balance-value">${fmtDays(bal.remaining)} <span>giorni</span></div>
+        <div class="simple-balance-meta">
+          <span>${fmtDays(bal.annual)} annuali</span>
+          <span>${fmtDays(bal.approved)} approvati</span>
+          <span>${fmtDays(bal.pending)} in attesa</span>
+        </div>
+      </section>
+
+      <button class="btn btn-primary btn-block simple-cta" data-action="goto" data-view="new">
+        ➕ Richiedi ferie o permesso
+      </button>
+
+      <section class="card simple-next">
+        <h3>Prossima assenza</h3>
+        ${next ? requestCard(next)
+          : `<p class="muted" style="margin:0">Nessuna assenza in arrivo. Quando vuoi, fai una nuova richiesta con il pulsante qui sopra.</p>`}
+      </section>
+
+      <section class="card">
+        <h3>Le mie richieste</h3>
+        <p class="card-sub"><span class="swatch sw-pending"></span>In attesa
+          <span class="swatch sw-approved"></span>Approvata
+          <span class="swatch sw-admin"></span>Inserita dall'approvatore</p>
+        ${mine.length ? `<div class="simple-requests">${mine.map(requestCard).join("")}</div>`
+          : `<div class="empty"><div class="big">🌴</div>Non hai ancora richieste.</div>`}
+        <p class="small muted mt">Puoi modificare o eliminare solo le richieste in attesa (arancioni). Quelle approvate sono di sola lettura.</p>
+      </section>
+
+      <div class="card">${simpleViewToggleHTML()}</div>
+    </div>`;
 }
 
 /* ------------------------------ Planning ------------------------------ */
@@ -861,10 +990,26 @@ function updateRequestSummary(excludeId = null) {
   let html = `<div class="form-ok">Periodo: <strong>${fmtDays(days)} giorni lavorativi</strong>
     (weekend e festività esclusi)${type && !type.deducts_balance ? " · questo tipo non scala dal saldo ferie" : ""}.</div>`;
   if (emp && type && type.deducts_balance) {
-    const bal = balanceFor(emp, parseISODate(data.start_date).getFullYear());
-    if (days > bal.remaining) {
-      html += `<div class="form-warn">⚠️ Attenzione: ${esc(emp.full_name || emp.email)} ha
-        <strong>${fmtDays(bal.remaining)} giorni residui</strong>, meno dei ${fmtDays(days)} richiesti.</div>`;
+    const startYear = parseISODate(data.start_date).getFullYear();
+    const endYear = parseISODate(data.end_date).getFullYear();
+    if (endYear > startYear) {
+      const parts = [];
+      for (let y = startYear; y <= endYear; y++) {
+        const yDays = requestDays(data, y);
+        if (yDays > 0) parts.push(`${fmtDays(yDays)} nel ${y}`);
+      }
+      if (parts.length > 1) {
+        html += `<div class="form-ok">A cavallo d'anno: scala ${parts.join(" e ")}.</div>`;
+      }
+    }
+    for (let y = startYear; y <= endYear; y++) {
+      const yDays = requestDays(data, y);
+      if (yDays <= 0) continue;
+      const bal = balanceFor(emp, y);
+      if (yDays > bal.remaining) {
+        html += `<div class="form-warn">⚠️ Attenzione: ${esc(emp.full_name || emp.email)} ha
+          <strong>${fmtDays(bal.remaining)} giorni residui nel ${y}</strong>, meno dei ${fmtDays(yDays)} richiesti per quell'anno.</div>`;
+      }
     }
   }
   if (samePerson.length) {
@@ -896,7 +1041,7 @@ function viewNewRequest() {
         <div class="btn-row">
           <button class="btn ${isAdmin() ? "btn-red" : "btn-primary"}" type="submit">
             ${isAdmin() ? "Inserisci (casella rossa)" : "Invia richiesta"}</button>
-          <button class="btn btn-ghost" type="button" data-action="goto" data-view="planning">Annulla</button>
+          <button class="btn btn-ghost" type="button" data-action="goto" data-view="${isSimpleView() ? "simple" : "planning"}">Annulla</button>
         </div>
       </form>
     </div>`;
@@ -939,6 +1084,10 @@ function viewProfile() {
       </dl>
       <p class="small muted">Per correggere questi dati contatta l'amministratore.</p>
     </div>
+    ${isAdmin() ? "" : `<div class="card" style="max-width:680px">
+      <h3>Visualizzazione</h3>
+      ${simpleViewToggleHTML()}
+    </div>`}
     <div class="card" style="max-width:680px">
       <h3>Cambia password</h3>
       <form id="change-password-form">
@@ -1571,6 +1720,10 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("change", (event) => {
   const el = event.target;
+  if (el.dataset && el.dataset.change === "simple-view") {
+    setSimpleView(Boolean(el.checked));
+    return;
+  }
   if (el.dataset && el.dataset.change === "filter-status") {
     state.requestFilter = el.value;
     renderApp();
@@ -1650,7 +1803,7 @@ document.addEventListener("submit", async (event) => {
     const ok = await runMutation(
       () => sb.from("leave_requests").insert(payload),
       isAdmin() ? "Assenza inserita (casella rossa)." : "Richiesta inviata: è in attesa di approvazione (arancione).");
-    if (ok) { state.view = isAdmin() ? "planning" : "requests"; renderApp(); }
+    if (ok) { state.view = isAdmin() ? "planning" : (isSimpleView() ? "simple" : "requests"); renderApp(); }
     return;
   }
 

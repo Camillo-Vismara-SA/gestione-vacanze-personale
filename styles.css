@@ -402,3 +402,193 @@ input[type="color"].input { padding: 4px; height: 42px; }
   padding: 18px 12px 26px;
 }
 .auth-card .app-footer { padding: 20px 0 0; }
+
+/* ---------- Modernizzazione interfaccia (2026-12-17) ----------
+   Stesso branding RAL 1007 e stessi colori di stato: cambiano solo
+   forme, ombre, spaziature e navigazione mobile. */
+:root {
+  --bg: #f7f3ea;
+  --border: #e9e0cd;
+  --shadow: 0 2px 6px rgba(60, 45, 5, 0.05), 0 14px 34px rgba(60, 45, 5, 0.07);
+  --shadow-sm: 0 1px 3px rgba(60, 45, 5, 0.06), 0 6px 18px rgba(60, 45, 5, 0.05);
+  --radius: 18px;
+}
+body {
+  background:
+    radial-gradient(900px 420px at 85% -120px, rgba(228, 158, 0, 0.16), transparent 60%),
+    radial-gradient(700px 380px at -10% 0%, rgba(228, 158, 0, 0.08), transparent 55%),
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+.page h2 { font-size: 1.55rem; letter-spacing: -0.01em; }
+.page .lead { font-size: 0.98rem; }
+
+/* Header: giallo aziendale con leggera profondità, tab a pillola */
+.topbar {
+  background: linear-gradient(180deg, #f0aa00 0%, var(--brand) 70%);
+  border-bottom: none;
+  box-shadow: 0 6px 24px rgba(154, 107, 0, 0.28);
+}
+.tabs { gap: 6px; padding-bottom: 10px; }
+.tab {
+  border: 1px solid transparent; border-radius: 999px;
+  padding: 8px 15px; transition: background 0.15s ease, color 0.15s ease;
+}
+.tab:hover { background: rgba(255, 255, 255, 0.35); color: var(--brand-ink); }
+.tab.active {
+  background: var(--brand-ink); color: #fff; border-bottom-color: transparent;
+  box-shadow: 0 4px 14px rgba(35, 35, 35, 0.25);
+}
+.tab.active .count { background: var(--pending); }
+.brand-logo-wrap { border-radius: 12px; box-shadow: var(--shadow-sm); }
+.avatar { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.25); }
+
+/* Card e statistiche più morbide */
+.card { border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 20px; }
+.stat { border-radius: var(--radius); box-shadow: var(--shadow-sm); position: relative; overflow: hidden; }
+.stat::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 5px;
+  background: var(--brand);
+}
+.stat.orange::before { background: var(--pending); }
+.stat.green::before { background: var(--approved); }
+.stat.red::before { background: var(--admin); }
+.stat.blue::before { background: var(--brand-dark); }
+.stat .value { font-size: 1.9rem; letter-spacing: -0.02em; }
+
+/* Pulsanti e campi */
+.btn {
+  border-radius: 12px; padding: 11px 18px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease, filter 0.12s ease;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn:focus-visible, .tab:focus-visible, .link-btn:focus-visible {
+  outline: 3px solid rgba(228, 158, 0, 0.55); outline-offset: 2px;
+}
+.btn-primary { box-shadow: 0 6px 18px rgba(228, 158, 0, 0.4); }
+.btn-primary:hover { background: #d18f00; }
+.btn-green { box-shadow: 0 6px 16px rgba(22, 163, 74, 0.3); }
+.btn-red { box-shadow: 0 6px 16px rgba(220, 38, 38, 0.28); }
+.btn-ghost:hover { background: var(--surface-2); }
+.input, select.input, textarea.input {
+  padding: 12px 14px; border-radius: 12px; background: #fffdf8;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.input:focus {
+  outline: none; border-color: var(--brand);
+  box-shadow: 0 0 0 4px rgba(228, 158, 0, 0.22);
+}
+.checkline input { accent-color: var(--brand-dark); width: 19px; height: 19px; }
+
+/* Tabelle e planning */
+table.list tbody tr { transition: background 0.1s ease; }
+table.list tbody tr:hover { background: #fdf8ec; }
+.planning-scroll { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--border); }
+td.day-cell .cell-block { border-radius: 3px; }
+.status-pill::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor; opacity: 0.75;
+}
+.modal { border-radius: 22px; padding: 26px; }
+.modal-backdrop { backdrop-filter: blur(3px); }
+.toast { border-radius: 14px; }
+
+/* Login più curato */
+.auth-card, .boot-card {
+  border-radius: 24px; border-top: none; position: relative; overflow: hidden;
+  padding: 36px 30px 30px;
+}
+.auth-card::before, .boot-card::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 7px;
+  background: linear-gradient(90deg, var(--brand) 0%, #f5c542 55%, var(--pending) 130%);
+}
+.company-logo-wrap { border-radius: 18px; box-shadow: var(--shadow-sm); }
+
+/* ---------- Vista semplice dipendenti ---------- */
+.simple-home { max-width: 680px; margin: 0 auto; }
+.simple-balance {
+  background: linear-gradient(145deg, #2b2b2b 0%, #3d3423 100%);
+  color: #fff; border-radius: 22px; padding: 24px 22px;
+  box-shadow: 0 16px 36px rgba(35, 35, 35, 0.28);
+  margin-bottom: 16px; position: relative; overflow: hidden;
+}
+.simple-balance::after {
+  content: ""; position: absolute; width: 220px; height: 220px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(228,158,0,0.5), transparent 65%);
+  right: -70px; top: -90px;
+}
+.simple-balance-label { font-size: 0.95rem; opacity: 0.85; font-weight: 600; }
+.simple-balance-value { font-size: 3.4rem; font-weight: 850; line-height: 1.05; letter-spacing: -0.02em; }
+.simple-balance-value span { font-size: 1.25rem; font-weight: 700; color: #f5c542; }
+.simple-balance-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; position: relative; z-index: 1; }
+.simple-balance-meta span {
+  background: rgba(255,255,255,0.13); border: 1px solid rgba(255,255,255,0.18);
+  padding: 4px 11px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+}
+.simple-cta { padding: 17px 20px; font-size: 1.08rem; border-radius: 16px; margin-bottom: 18px; }
+.simple-requests { display: flex; flex-direction: column; gap: 10px; }
+.simple-request {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  border: 1px solid var(--border); border-left: 6px solid var(--rejected);
+  border-radius: 14px; padding: 13px 15px; background: #fffdf8;
+}
+.simple-request-pending { border-left-color: var(--pending); background: #fff7ed; }
+.simple-request-approved { border-left-color: var(--approved); background: #f0fdf4; }
+.simple-request-admin { border-left-color: var(--admin); background: #fef2f2; }
+.simple-request-main { flex: 1 1 200px; min-width: 0; }
+.simple-request-type { font-weight: 750; font-size: 1.02rem; }
+.simple-request-dates { font-size: 0.95rem; }
+.simple-next .simple-request { border: none; background: transparent; padding: 4px 0 0; }
+.simple-home .card .swatch {
+  display: inline-block; width: 13px; height: 13px; border-radius: 4px;
+  vertical-align: -2px; margin: 0 5px 0 12px; border: 1px solid rgba(15,23,42,0.12);
+}
+.simple-home .card .swatch:first-child { margin-left: 0; }
+
+/* Interruttore vista semplice */
+.simple-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.switch { position: relative; flex: 0 0 auto; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch-track {
+  display: block; width: 56px; height: 32px; border-radius: 999px;
+  background: #d8cfba; transition: background 0.18s ease; position: relative;
+}
+.switch-track::after {
+  content: ""; position: absolute; top: 4px; left: 4px;
+  width: 24px; height: 24px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.25); transition: transform 0.18s ease;
+}
+.switch input:checked + .switch-track { background: var(--brand); }
+.switch input:checked + .switch-track::after { transform: translateX(24px); }
+.switch input:focus-visible + .switch-track {
+  outline: 3px solid rgba(228,158,0,0.55); outline-offset: 2px;
+}
+
+/* ---------- Navigazione mobile: barra in basso ---------- */
+@media (max-width: 720px) {
+  .page { padding-bottom: 110px; }
+  .app-footer { padding-bottom: 104px; }
+  .tabs {
+    position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 60; padding: 7px; gap: 4px;
+    background: rgba(35, 35, 35, 0.94); border-radius: 20px;
+    box-shadow: 0 14px 34px rgba(0,0,0,0.35);
+    backdrop-filter: blur(8px);
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 1 0 auto; text-align: center; color: rgba(255,255,255,0.72);
+    padding: 10px 12px; font-size: 0.88rem; border-radius: 14px;
+  }
+  .tab:hover { background: rgba(255,255,255,0.12); color: #fff; }
+  .tab.active { background: var(--brand); color: var(--brand-ink); box-shadow: none; }
+  #toast-root { bottom: 96px; }
+  .simple-balance-value { font-size: 2.9rem; }
+  .topbar-inner { padding: 10px 14px; }
+  .brand-name { font-size: 1rem; }
+  .brand-logo { width: 52px; }
+}
