@@ -97,21 +97,24 @@ function initials(name, email) {
 
 function isAdmin() { return state.profile && state.profile.role === "admin"; }
 
-// Vista semplice dipendenti: preferenza salvata sul dispositivo
-// (localStorage, chiave per utente). La RLS non permette al dipendente di
-// aggiornare il proprio profilo, quindi niente salvataggio su database.
-// Senza preferenza salvata: attiva di default su schermi piccoli (telefono),
-// vista completa su schermi grandi. L'admin non la usa mai.
+// Vista semplice per tutti i profili (dipendenti e approvatore):
+// preferenza salvata sul dispositivo (localStorage, chiave per utente).
+// La RLS non permette al dipendente di aggiornare il proprio profilo,
+// quindi niente salvataggio su database. Senza preferenza salvata:
+// dipendenti attiva di default su schermi piccoli (telefono), completa
+// su schermi grandi; approvatore sempre vista completa, finché non la
+// accende lui con l'interruttore.
 function simpleViewKey() {
   return state.profile ? `vismara-vista-semplice:${state.profile.id}` : null;
 }
 function isSimpleView() {
-  if (!state.profile || isAdmin()) return false;
+  if (!state.profile) return false;
   try {
     const saved = window.localStorage.getItem(simpleViewKey());
     if (saved === "1") return true;
     if (saved === "0") return false;
   } catch { /* localStorage non disponibile: si usa il default */ }
+  if (isAdmin()) return false;
   return window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
 }
 function setSimpleView(enabled) {
@@ -121,11 +124,11 @@ function setSimpleView(enabled) {
   state.view = enabled ? "simple" : "planning";
   renderApp();
 }
-// Controllo sempre visibile nella barra superiore (solo dipendenti):
-// così la vista semplice si può riattivare in qualsiasi momento, anche
-// dalla vista completa, senza doverla cercare nel profilo.
+// Controllo sempre visibile nella barra superiore (tutti i profili):
+// così la vista semplice si può accendere e spegnere in qualsiasi
+// momento, in entrambe le viste, senza doverla cercare nel profilo.
 function simpleViewHeaderToggleHTML() {
-  if (!state.profile || isAdmin()) return "";
+  if (!state.profile) return "";
   const active = isSimpleView();
   return `<label class="simple-header-toggle${active ? " is-on" : ""}"
       title="${active ? "Vista semplice attiva: tocca per tornare alla vista completa" : "Tocca per attivare la vista semplice, essenziale per telefono e tablet"}">
@@ -142,7 +145,9 @@ function simpleViewToggleHTML() {
   return `<div class="simple-toggle">
     <div>
       <strong>Vista semplice</strong>
-      <div class="small muted">Schermata essenziale per telefono e tablet: saldo, nuova richiesta e le tue assenze. La scelta resta salvata su questo dispositivo.</div>
+      <div class="small muted">${isAdmin()
+        ? "Schermata essenziale per telefono e tablet: richieste in attesa da approvare, chi è assente oggi e domani e pulsanti rapidi."
+        : "Schermata essenziale per telefono e tablet: saldo, nuova richiesta e le tue assenze."} La scelta resta salvata su questo dispositivo.</div>
     </div>
     <label class="switch" aria-label="Attiva o disattiva la vista semplice">
       <input type="checkbox" data-change="simple-view" ${isSimpleView() ? "checked" : ""} />
@@ -578,18 +583,24 @@ function renderApp() {
   const me = state.profile;
   const simple = isSimpleView();
   const tabs = simple
-    ? [
-        ["simple", "🏠 Inizio"],
-        ["new", "➕ Nuova richiesta"],
-        ["profile", "👤 Profilo"],
-      ]
+    ? (isAdmin()
+      ? [
+          ["simple", "🏠 Inizio"],
+          ["requests", "📥 Richieste"],
+          ["profile", "👤 Profilo"],
+        ]
+      : [
+          ["simple", "🏠 Inizio"],
+          ["new", "➕ Nuova richiesta"],
+          ["profile", "👤 Profilo"],
+        ])
     : [
         ["planning", "📅 Planning"],
         ["requests", isAdmin() ? "📥 Richieste" : "📥 Le mie richieste"],
         ["new", isAdmin() ? "➕ Inserisci assenza" : "➕ Nuova richiesta"],
         ["profile", "👤 Profilo e saldo"],
       ];
-  if (isAdmin()) tabs.push(["balances", "📊 Riepilogo saldi"], ["settings", "⚙️ Impostazioni"], ["activity", "🕘 Storico"]);
+  if (isAdmin() && !simple) tabs.push(["balances", "📊 Riepilogo saldi"], ["settings", "⚙️ Impostazioni"], ["activity", "🕘 Storico"]);
 
   $app.innerHTML = `
     <div class="app-shell${simple ? " app-simple" : ""}">
@@ -621,7 +632,7 @@ function renderView() {
     return viewSimple();
   }
   switch (state.view) {
-    case "simple": return isAdmin() ? viewPlanning() : viewSimple();
+    case "simple": return isSimpleView() ? (isAdmin() ? viewSimpleAdmin() : viewSimple()) : viewPlanning();
     case "requests": return viewRequests();
     case "new": return viewNewRequest();
     case "profile": return viewProfile();
@@ -704,6 +715,112 @@ function viewSimple() {
           : `<div class="empty"><div class="big">🌴</div>Non hai ancora richieste.</div>`}
         <p class="small muted mt">Puoi modificare o eliminare solo le richieste in attesa (arancioni). Quelle approvate sono di sola lettura.</p>
       </section>
+
+      <div class="card">${simpleViewToggleHTML()}</div>
+    </div>`;
+}
+
+/* --------------------- Vista semplice approvatore --------------------- */
+// Schermata essenziale per l'approvatore (telefono/tablet): richieste in
+// attesa in grande con Approva/Rifiuta (stesse azioni della vista
+// Richieste), chi è assente oggi e domani e pulsanti rapidi. Il planning
+// completo resta raggiungibile dal pulsante rapido o spegnendo
+// l'interruttore nella barra superiore.
+
+function viewSimpleAdmin() {
+  const me = state.profile;
+  const today = new Date();
+  const todayIso = toISODate(today);
+  const tomorrowDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const tomorrowIso = toISODate(tomorrowDate);
+  const firstName = String(me.full_name || "").trim().split(/\s+/)[0] || "";
+
+  const pending = state.requests
+    .filter((r) => r.status === "pending")
+    .slice()
+    .sort((a, b) => a.start_date.localeCompare(b.start_date)
+      || String(a.created_at || "").localeCompare(String(b.created_at || "")));
+
+  const absentOn = (iso) => state.requests
+    .filter((r) => r.status === "approved" && r.start_date <= iso && iso <= r.end_date)
+    .slice()
+    .sort((a, b) => {
+      const pa = profileById(a.employee_id);
+      const pb = profileById(b.employee_id);
+      if (pa && pb) return compareProfiles(pa, pb);
+      return a.start_date.localeCompare(b.start_date);
+    });
+
+  const pendingCard = (req) => {
+    const emp = profileById(req.employee_id);
+    const type = typeById(req.absence_type_id);
+    return `<article class="simple-request simple-request-pending">
+      <div class="simple-request-main">
+        <div class="simple-request-type">${esc(emp ? (emp.full_name || emp.email) : "—")}</div>
+        <div class="small muted">${esc(emp ? departmentLabel(emp) : "")} · ${esc(type ? type.name : "Assenza")}</div>
+        <div class="simple-request-dates">${fmtDate(req.start_date)} → ${fmtDate(req.end_date)}${(req.start_half || req.end_half) ? " · con mezze giornate" : ""}</div>
+        <div class="small muted">${fmtDays(requestDays(req))} giorni lavorativi</div>
+        ${req.employee_note ? `<div class="small">“${esc(req.employee_note)}”</div>` : ""}
+      </div>
+      <span class="status-pill status-pending">${esc(statusLabel(req))}</span>
+      ${requestActions(req)}
+    </article>`;
+  };
+
+  const absentList = (iso, emptyText) => {
+    const list = absentOn(iso);
+    if (!list.length) return `<p class="muted" style="margin:0">${emptyText}</p>`;
+    return `<div class="simple-requests">${list.map((req) => {
+      const emp = profileById(req.employee_id);
+      const type = typeById(req.absence_type_id);
+      const cls = requestClass(req);
+      return `<article class="simple-request simple-request-${cls}">
+        <div class="simple-request-main">
+          <div class="simple-request-type">${esc(emp ? (emp.full_name || emp.email) : "—")}</div>
+          <div class="small muted">${esc(emp ? departmentLabel(emp) : "")} · ${esc(type ? type.name : "Assenza")}</div>
+          <div class="simple-request-dates">${fmtDate(req.start_date)} → ${fmtDate(req.end_date)}</div>
+        </div>
+        <span class="status-pill status-${cls}">${esc(statusLabel(req))}</span>
+      </article>`;
+    }).join("")}</div>`;
+  };
+
+  return `
+    <div class="simple-home">
+      <h2>Ciao${firstName ? ` ${esc(firstName)}` : ""} 👋</h2>
+      <p class="lead">Vista essenziale da approvatore: le richieste da decidere e chi è assente.</p>
+
+      <section class="simple-balance simple-pending-hero" aria-label="Richieste in attesa">
+        <div class="simple-balance-label">Richieste in attesa di approvazione</div>
+        <div class="simple-balance-value">${pending.length} <span>${pending.length === 1 ? "richiesta" : "richieste"}</span></div>
+        <div class="simple-balance-meta">
+          <span>${absentOn(todayIso).length} assenti oggi</span>
+          <span>${absentOn(tomorrowIso).length} assenti domani</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>📥 Da approvare</h3>
+        ${pending.length ? `<div class="simple-requests">${pending.map(pendingCard).join("")}</div>`
+          : `<p class="muted" style="margin:0">Nessuna richiesta in attesa. Tutto a posto ✅</p>`}
+      </section>
+
+      <section class="card">
+        <h3>Assenti oggi · ${fmtDate(todayIso)}</h3>
+        ${absentList(todayIso, "Oggi non risulta assente nessuno.")}
+      </section>
+
+      <section class="card">
+        <h3>Assenti domani · ${fmtDate(tomorrowIso)}</h3>
+        ${absentList(tomorrowIso, "Domani non risulta assente nessuno.")}
+      </section>
+
+      <div class="simple-quick-grid">
+        <button class="btn btn-primary" data-action="goto" data-view="planning">📅 Planning completo</button>
+        <button class="btn btn-red" data-action="goto" data-view="new">➕ Inserisci assenza</button>
+        <button class="btn btn-ghost" data-action="goto" data-view="requests">📥 Tutte le richieste</button>
+        <button class="btn btn-ghost" data-action="goto" data-view="profile">👤 Profilo</button>
+      </div>
 
       <div class="card">${simpleViewToggleHTML()}</div>
     </div>`;
@@ -1102,10 +1219,10 @@ function viewProfile() {
       </dl>
       <p class="small muted">Per correggere questi dati contatta l'amministratore.</p>
     </div>
-    ${isAdmin() ? "" : `<div class="card" style="max-width:680px">
+    <div class="card" style="max-width:680px">
       <h3>Visualizzazione</h3>
       ${simpleViewToggleHTML()}
-    </div>`}
+    </div>
     <div class="card" style="max-width:680px">
       <h3>Cambia password</h3>
       <form id="change-password-form">
@@ -1821,7 +1938,7 @@ document.addEventListener("submit", async (event) => {
     const ok = await runMutation(
       () => sb.from("leave_requests").insert(payload),
       isAdmin() ? "Assenza inserita (casella rossa)." : "Richiesta inviata: è in attesa di approvazione (arancione).");
-    if (ok) { state.view = isAdmin() ? "planning" : (isSimpleView() ? "simple" : "requests"); renderApp(); }
+    if (ok) { state.view = isSimpleView() ? "simple" : (isAdmin() ? "planning" : "requests"); renderApp(); }
     return;
   }
 

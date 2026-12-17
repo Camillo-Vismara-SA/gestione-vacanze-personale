@@ -505,7 +505,7 @@ td.day-cell .cell-block { border-radius: 3px; }
 }
 .company-logo-wrap { border-radius: 18px; box-shadow: var(--shadow-sm); }
 
-/* ---------- Vista semplice dipendenti ---------- */
+/* ---------- Vista semplice (dipendenti e approvatore) ---------- */
 .simple-home { max-width: 680px; margin: 0 auto; }
 .simple-balance {
   background: linear-gradient(145deg, #2b2b2b 0%, #3d3423 100%);
@@ -594,8 +594,8 @@ td.day-cell .cell-block { border-radius: 3px; }
 }
 
 /* Controllo "Vista semplice" sempre visibile nella barra superiore
-   (solo dipendenti): riattivabile in qualsiasi momento, in entrambe
-   le viste, senza cercarlo nel profilo. */
+   (tutti i profili): accendibile e spegnibile in qualsiasi momento, in
+   entrambe le viste, senza cercarlo nel profilo. */
 .simple-header-toggle {
   display: inline-flex; align-items: center; gap: 9px;
   background: rgba(255, 255, 255, 0.55);
@@ -626,4 +626,14 @@ td.day-cell .cell-block { border-radius: 3px; }
   .simple-header-state { display: none; }
   .user-chip .role-badge { display: none; }
   .user-chip { gap: 7px; }
+}
+
+/* Vista semplice approvatore: richieste in attesa in grande e pulsanti rapidi */
+.simple-pending-hero .simple-balance-value span { color: #ffb37a; }
+.simple-quick-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px;
+}
+.simple-quick-grid .btn { padding: 15px 12px; font-size: 1rem; border-radius: 14px; }
+@media (max-width: 420px) {
+  .simple-quick-grid { grid-template-columns: 1fr; }
 }
