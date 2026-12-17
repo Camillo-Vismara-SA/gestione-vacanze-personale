@@ -121,6 +121,23 @@ function setSimpleView(enabled) {
   state.view = enabled ? "simple" : "planning";
   renderApp();
 }
+// Controllo sempre visibile nella barra superiore (solo dipendenti):
+// così la vista semplice si può riattivare in qualsiasi momento, anche
+// dalla vista completa, senza doverla cercare nel profilo.
+function simpleViewHeaderToggleHTML() {
+  if (!state.profile || isAdmin()) return "";
+  const active = isSimpleView();
+  return `<label class="simple-header-toggle${active ? " is-on" : ""}"
+      title="${active ? "Vista semplice attiva: tocca per tornare alla vista completa" : "Tocca per attivare la vista semplice, essenziale per telefono e tablet"}">
+    <span class="simple-header-label">📱 Vista semplice</span>
+    <span class="switch switch-sm" aria-label="Attiva o disattiva la vista semplice">
+      <input type="checkbox" data-change="simple-view" ${active ? "checked" : ""} />
+      <span class="switch-track"></span>
+    </span>
+    <span class="simple-header-state">${active ? "Attiva" : "Disattiva"}</span>
+  </label>`;
+}
+
 function simpleViewToggleHTML() {
   return `<div class="simple-toggle">
     <div>
@@ -580,6 +597,7 @@ function renderApp() {
       <div class="topbar-inner">
         <div class="brand"><span class="brand-logo-wrap"><img class="brand-logo" src="${LOGO_SYMBOL_DATA_URI}" alt="" aria-hidden="true" /></span><span class="brand-text"><span class="brand-name">${COMPANY_NAME}</span><span class="brand-sub">${APP_SUBTITLE}</span></span></div>
         <div class="spacer"></div>
+        ${simpleViewHeaderToggleHTML()}
         <div class="user-chip">
           <span class="avatar">${esc(initials(me.full_name, me.email))}</span>
           <span class="user-name"><strong>${esc(me.full_name || me.email)}</strong></span>

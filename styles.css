@@ -592,3 +592,38 @@ td.day-cell .cell-block { border-radius: 3px; }
   .brand-name { font-size: 1rem; }
   .brand-logo { width: 52px; }
 }
+
+/* Controllo "Vista semplice" sempre visibile nella barra superiore
+   (solo dipendenti): riattivabile in qualsiasi momento, in entrambe
+   le viste, senza cercarlo nel profilo. */
+.simple-header-toggle {
+  display: inline-flex; align-items: center; gap: 9px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1.5px solid rgba(35, 35, 35, 0.35);
+  border-radius: 999px; padding: 6px 8px 6px 14px;
+  font-weight: 700; font-size: 0.9rem; color: var(--brand-ink);
+  cursor: pointer; user-select: none; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(60, 45, 5, 0.15);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.simple-header-toggle:hover { background: rgba(255, 255, 255, 0.85); }
+.simple-header-toggle.is-on {
+  background: var(--brand-ink); color: #fff; border-color: var(--brand-ink);
+}
+.simple-header-state {
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; opacity: 0.75; padding-right: 6px;
+}
+.switch-sm .switch-track { width: 46px; height: 27px; background: rgba(35, 35, 35, 0.28); }
+.switch-sm .switch-track::after { width: 19px; height: 19px; }
+.switch-sm input:checked + .switch-track { background: var(--brand); }
+.switch-sm input:checked + .switch-track::after { transform: translateX(19px); }
+
+@media (max-width: 720px) {
+  /* Su telefono il controllo resta in alto, ben visibile, senza
+     affollare la barra di navigazione in basso. */
+  .simple-header-toggle { padding: 5px 6px 5px 11px; font-size: 0.84rem; gap: 7px; }
+  .simple-header-state { display: none; }
+  .user-chip .role-badge { display: none; }
+  .user-chip { gap: 7px; }
+}
