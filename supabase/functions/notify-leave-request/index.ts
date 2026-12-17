@@ -18,16 +18,15 @@
 //   * I dati della richiesta vengono ri-letti dal database con la service
 //     role: del payload del webhook ci si fida solo per l'id e per lo stato
 //     precedente (old_record), mai per nomi/date/email.
-//   * Nessun segreto in questo file: RESEND_API_KEY, WEBHOOK_SECRET e gli
+//   * Nessun segreto in questo file: BREVO_API_KEY, RESEND_API_KEY, WEBHOOK_SECRET e gli
 //     altri valori stanno nei Secrets delle Edge Functions su Supabase.
 //
-// Invio email tramite Resend (https://resend.com):
-//   * RESEND_API_KEY   (obbligatoria) chiave API di Resend.
-//   * NOTIFY_FROM_EMAIL (opzionale) mittente, es.
-//     "Gestione Vacanze <ferie@tua-azienda.ch>". Default: onboarding@resend.dev
-//     (funziona solo verso l'email con cui è registrato l'account Resend,
-//     finché il dominio aziendale non è verificato su Resend).
-//   * NOTIFY_REPLY_TO  (opzionale) indirizzo per le risposte.
+// Invio email: Brevo se è impostato il secret BREVO_API_KEY
+//   (mittente verificato sacha@vismara.ch, consegna anche ai
+//   colleghi), altrimenti fallback Resend con RESEND_API_KEY.
+//   * NOTIFY_FROM_EMAIL (opzionale) mittente "Nome <email>";
+//     default Brevo: "Gestione Vacanze <sacha@vismara.ch>".
+//   * NOTIFY_REPLY_TO   (opzionale) indirizzo per le risposte.
 //
 // Deploy una tantum dalla dashboard Supabase (vedi README, passo 9):
 //   Edge Functions -> Deploy a new function -> nome: notify-leave-request
@@ -118,15 +117,82 @@ interface EmailMessage {
   html: string;
 }
 
-/** Invia una email con Resend. Ritorna un errore leggibile o null se ok. */
+/** Estrae nome/email da "Nome <email>" o da una email semplice. */
+function parseSender(
+  value: string | undefined,
+  defaultName: string,
+  defaultEmail: string,
+): { name: string; email: string } {
+  const raw = (value || "").trim();
+  const match = raw.match(/^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/);
+  if (match) return { name: match[1].trim() || defaultName, email: match[2].trim() };
+  if (/^[^\s@]+@[^\s@]+$/.test(raw)) return { name: defaultName, email: raw };
+  return { name: defaultName, email: defaultEmail };
+}
+
+/**
+ * Invia una email: Brevo se BREVO_API_KEY è configurata (mittente
+ * verificato, consegna anche ai colleghi), altrimenti fallback Resend.
+ * Ritorna un errore leggibile o null se ok. Nessun segreto nei log.
+ */
 async function sendEmail(message: EmailMessage): Promise<string | null> {
+  const brevoKey = Deno.env.get("BREVO_API_KEY")?.trim();
+  if (brevoKey) return sendEmailBrevo(message, brevoKey);
+  return sendEmailResend(message);
+}
+
+async function sendEmailBrevo(
+  message: EmailMessage,
+  apiKey: string,
+): Promise<string | null> {
+  const sender = parseSender(
+    Deno.env.get("NOTIFY_FROM_EMAIL"),
+    "Gestione Vacanze",
+    "sacha@vismara.ch",
+  );
+  const replyTo = Deno.env.get("NOTIFY_REPLY_TO")?.trim();
+  const body: Record<string, unknown> = {
+    sender,
+    to: message.to.map((email) => ({ email })),
+    subject: message.subject,
+    htmlContent: message.html,
+  };
+  if (message.text) body.textContent = message.text;
+  if (replyTo) body.replyTo = { email: replyTo };
+
+  let response: Response;
+  try {
+    response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": apiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    console.error("Brevo: errore di rete", err);
+    return "Impossibile contattare il servizio email (Brevo).";
+  }
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).slice(0, 500);
+    console.error(`Brevo: HTTP ${response.status}`, detail);
+    return `Invio email non riuscito (Brevo HTTP ${response.status}). ` +
+      "Controlla BREVO_API_KEY e che il mittente sia verificato su Brevo.";
+  }
+  return null;
+}
+
+/** Fallback storico Resend, usato solo senza BREVO_API_KEY. */
+async function sendEmailResend(message: EmailMessage): Promise<string | null> {
   const apiKey = Deno.env.get("RESEND_API_KEY");
   if (!apiKey) {
-    return "RESEND_API_KEY non configurata nei Secrets delle Edge Functions.";
+    return "Nessun servizio email configurato: imposta BREVO_API_KEY " +
+      "(consigliato) oppure RESEND_API_KEY nei Secrets delle Edge Functions.";
   }
   const from = Deno.env.get("NOTIFY_FROM_EMAIL")?.trim() || DEFAULT_FROM;
   const replyTo = Deno.env.get("NOTIFY_REPLY_TO")?.trim();
-
   const body: Record<string, unknown> = {
     from,
     to: message.to,
@@ -135,7 +201,6 @@ async function sendEmail(message: EmailMessage): Promise<string | null> {
     html: message.html,
   };
   if (replyTo) body.reply_to = replyTo;
-
   let response: Response;
   try {
     response = await fetch("https://api.resend.com/emails", {
@@ -150,9 +215,8 @@ async function sendEmail(message: EmailMessage): Promise<string | null> {
     console.error("Resend: errore di rete", err);
     return "Impossibile contattare il servizio email (Resend).";
   }
-
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
+    const detail = (await response.text().catch(() => "")).slice(0, 500);
     console.error(`Resend: HTTP ${response.status}`, detail);
     return `Invio email non riuscito (Resend HTTP ${response.status}). ` +
       "Controlla API key e mittente/dominio verificato su Resend.";
